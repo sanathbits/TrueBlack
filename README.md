@@ -39,8 +39,8 @@ There was no simple way on macOS to say "anything that's *almost* black should j
 ## Features
 
 - **Near-black → pure black, everywhere.** Works in every app, browser, video player and window — no per-app setup.
-- **Aggressiveness slider.** Choose how dark a tone must be before it turns black, from subtle up to anything below 35% brightness.
-- **Keep text bright** (on by default). Lifts greys and whites so text stays crisp and readable instead of dull at high settings.
+- **Aggressiveness slider.** Choose how dark a tone must be before it turns black, up to 14% brightness — where app backgrounds and panels live.
+- **Apps stay usable.** Cards, chat bubbles, menus and hover states just above the black point stay visible as separate layers, and colours, images and text are left exactly as they were — no added contrast, no dulled text.
 - **Black wallpaper toggle.** One click to a pure black desktop; your original wallpaper is remembered and restored.
 - **Menu bar on/off switch.** Pause and resume instantly without losing your settings.
 - **Light on resources.** No Screen Recording permission, no screen capture, no per-frame processing — so the app itself doesn't eat the battery it's trying to save.
@@ -80,7 +80,6 @@ Click the menu bar icon:
 
 - **Main switch** (top right) — turns TrueBlack on or off.
 - **Make near-black pure black** — the core feature. Drag **Aggressiveness** until dark backgrounds turn fully black but nothing you care about disappears. The grey strip under the slider shows the effect live.
-- **Keep text bright** — leave on unless you prefer the plain look.
 - **Black wallpaper** — swaps your desktop to pure black.
 
 **Tips for the best OLED battery life**
@@ -88,7 +87,7 @@ Click the menu bar icon:
 - Turn on macOS Dark Mode (System Settings → Appearance).
 - Turn on **Black wallpaper**.
 - Use dark themes in your editor, terminal and browser — TrueBlack turns their dark greys into true black.
-- Start around 30–50% aggressiveness and raise it until you notice detail disappearing in dark images, then back off a little.
+- Most apps look right at 75–100% aggressiveness. If dark photos or videos lose too much shadow detail, lower it or pause TrueBlack while you watch.
 
 ## FAQ
 
@@ -102,7 +101,7 @@ No. It doesn't record or read your screen.
 No. The change happens in the display's output, after screenshots are taken, so captures look normal.
 
 **Does it hurt colour accuracy?**
-Dark tones are intentionally crushed to black and, with *Keep text bright* on, light tones are lifted slightly. Pause TrueBlack from the menu bar when doing colour-critical photo or video work.
+Only the darkest tones change: they are crushed to black, and the next band up is gently darkened. Everything above about 35% brightness — colours, skin tones, text — is untouched. Pause TrueBlack from the menu bar when doing colour-critical photo or video work.
 
 **Is it compatible with Night Shift and True Tone?**
 Yes. Those can occasionally reset the display's colour curve, so TrueBlack quietly re-applies its own every couple of seconds.
@@ -114,10 +113,13 @@ Quit it from the menu bar (your normal colours and wallpaper are restored), then
 
 TrueBlack rewrites each display's gamma (transfer) table — the same macOS mechanism tools like f.lux use — so the change happens inside the display pipeline, with zero per-frame cost.
 
-The curve, for a brightness level `x` and a black point `t` set by the slider:
+The curve, for a brightness level `x` and a black point `t` set by the slider (up to 14%):
 
-- `x ≤ t` → `0` (pixel off)
-- `x > t` → an ease-out stretch from `0` to `1` that keeps 60% grey unchanged, so secondary text keeps its brightness and main text gets slightly crisper.
+- `x ≤ t` → `0` — the pixel switches off. Typical dark-mode backgrounds sit at 4–12%.
+- `t < x < 2.5t` → a smooth ease back up to normal, so surfaces layered on the background (12–35%) stay distinguishable.
+- `x ≥ 2.5t` → unchanged — colours, mid-tones and text look exactly as before.
+
+An earlier version went up to 35% and boosted contrast to compensate; that turned whole apps into flat black with harsh text, so the range was narrowed to where the battery savings actually are.
 
 It's composed on top of your display's own ColorSync calibration, and restored when you pause or quit.
 

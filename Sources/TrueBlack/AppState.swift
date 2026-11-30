@@ -10,7 +10,6 @@ final class AppState: ObservableObject {
         static let crush = "crushEnabled"
         static let strength = "aggressiveness"
         static let wallpaper = "blackWallpaper"
-        static let keepText = "keepTextBright"
     }
 
     /// Master switch from the menu bar. Turning it off restores everything but
@@ -24,10 +23,6 @@ final class AppState: ObservableObject {
     /// 0 = off, 1 = most aggressive.
     @Published var aggressiveness: Double {
         didSet { defaults.set(aggressiveness, forKey: Keys.strength); applyGamma() }
-    }
-    /// Lift mid/bright tones so text doesn't look dull at high aggressiveness.
-    @Published var keepTextBright: Bool {
-        didSet { defaults.set(keepTextBright, forKey: Keys.keepText); applyGamma() }
     }
     @Published var blackWallpaper: Bool {
         didSet { defaults.set(blackWallpaper, forKey: Keys.wallpaper); applyWallpaper() }
@@ -44,8 +39,7 @@ final class AppState: ObservableObject {
     private init() {
         isEnabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
         crushEnabled = defaults.object(forKey: Keys.crush) as? Bool ?? true
-        aggressiveness = defaults.object(forKey: Keys.strength) as? Double ?? 0.3
-        keepTextBright = defaults.object(forKey: Keys.keepText) as? Bool ?? true
+        aggressiveness = defaults.object(forKey: Keys.strength) as? Double ?? 0.75
         blackWallpaper = defaults.object(forKey: Keys.wallpaper) as? Bool ?? false
 
         gamma.captureOriginals()
@@ -71,7 +65,7 @@ final class AppState: ObservableObject {
 
     private func applyGamma() {
         if gammaActive {
-            gamma.apply(strength: aggressiveness, keepTextBright: keepTextBright)
+            gamma.apply(strength: aggressiveness)
             startRefreshTimer()
         } else {
             refreshTimer?.invalidate()
@@ -91,7 +85,7 @@ final class AppState: ObservableObject {
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
             Task { @MainActor in
                 let state = AppState.shared
-                if state.gammaActive { state.gamma.apply(strength: state.aggressiveness, keepTextBright: state.keepTextBright) }
+                if state.gammaActive { state.gamma.apply(strength: state.aggressiveness) }
             }
         }
     }

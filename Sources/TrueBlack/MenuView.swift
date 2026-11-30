@@ -50,9 +50,6 @@ struct MenuView: View {
                         Text("Tones darker than \(Int((state.threshold * 100).rounded()))% become pure black")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-
-                        Toggle("Keep text bright", isOn: $state.keepTextBright)
-                            .help("Lifts grey and white tones so text stays crisp at high aggressiveness")
                     }
                     .padding(.leading, 20)
                     .disabled(!state.crushEnabled)

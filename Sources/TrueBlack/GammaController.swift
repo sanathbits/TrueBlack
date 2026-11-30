@@ -5,19 +5,16 @@ import CoreGraphics
 /// display's gamma (transfer) table. This runs in the display pipeline itself,
 /// so it costs no CPU/GPU per frame and needs no Screen Recording permission.
 ///
-/// Two curves, for an input level x in 0...1 with black point t:
+/// The curve, for an input level x in 0...1 with black point t and knee k = 2.5t:
+///   x <= t      -> 0               (pixel off: app backgrounds, panels)
+///   t < x < k   -> smooth ease from 0 up to k, meeting the identity line with
+///                  slope 1, so dark surfaces (cards, chat bubbles, hover
+///                  states) stay visible as separate layers
+///   x >= k      -> x               (colours, mid-tones and text untouched)
 ///
-/// Keep text bright (default):
-///   x <= t      -> 0
-///   x > t       -> 1 - (1 - s)^m,  s = (x - t) / (1 - t)
-///   An ease-out stretch that pins 0.6 grey (secondary text) to itself and
-///   lifts bright tones a little, so text and its anti-aliased edges don't
-///   lose brightness when the black point moves up.
-///
-/// Plain knee:
-///   x <= t      -> 0
-///   t < x < k   -> ramps 0 ... k
-///   x >= k      -> x               (mid-tones and highlights untouched)
+/// The maximum black point is deliberately modest (14%): typical dark-mode
+/// backgrounds sit at 4–12%, while UI surfaces layered on top sit at 12–25%.
+/// Crushing those too makes apps unreadable and saves little extra power.
 ///
 /// The result is then fed through the display's original (calibrated) table.
 final class GammaController {
@@ -27,8 +24,10 @@ final class GammaController {
         var b: [CGGammaValue]
     }
 
-    /// Strongest setting crushes everything below 35% to black.
-    static let maxThreshold = 0.35
+    /// Black point at 100% aggressiveness.
+    static let maxThreshold = 0.14
+    /// Knee position relative to the black point.
+    static let kneeFactor = 2.5
 
     private var originals: [CGDirectDisplayID: Table] = [:]
 
@@ -46,13 +45,9 @@ final class GammaController {
         }
     }
 
-    /// Grey level that "Keep text bright" leaves unchanged.
-    static let textPivot = 0.6
-
-    func apply(strength: Double, keepTextBright: Bool) {
+    func apply(strength: Double) {
         let t = Self.threshold(forStrength: strength)
         guard t > 0.0001 else { restore(); return }
-        let curve = Self.makeCurve(t: t, keepTextBright: keepTextBright)
 
         for id in onlineDisplays() {
             if originals[id] == nil, let table = readTable(id) { originals[id] = table }
@@ -63,8 +58,7 @@ final class GammaController {
             var g = [CGGammaValue](repeating: 0, count: n)
             var b = [CGGammaValue](repeating: 0, count: n)
             for i in 0..<n {
-                let x = Double(i) / Double(n - 1)
-                let f = curve(x)
+                let f = Self.curve(Double(i) / Double(n - 1), t: t)
                 r[i] = Self.sample(orig.r, at: f)
                 g[i] = Self.sample(orig.g, at: f)
                 b[i] = Self.sample(orig.b, at: f)
@@ -79,24 +73,14 @@ final class GammaController {
 
     // MARK: - Helpers
 
-    static func makeCurve(t: Double, keepTextBright: Bool) -> (Double) -> Double {
-        if keepTextBright {
-            // Solve 1 - (1 - s_p)^m = p so the pivot grey maps to itself.
-            let p = textPivot
-            let sp = (p - t) / (1 - t)
-            let m = log(1 - p) / log(1 - sp)
-            return { x in
-                if x <= t { return 0 }
-                let s = (x - t) / (1 - t)
-                return min(1, 1 - pow(1 - s, m))
-            }
-        }
-        let k = min(1.0, t * 2.2)
-        return { x in
-            if x <= t { return 0 }
-            if x >= k { return x }
-            return (x - t) / (k - t) * k
-        }
+    static func curve(_ x: Double, t: Double) -> Double {
+        let k = min(1, kneeFactor * t)
+        if t <= 0 || x >= k { return x }
+        if x <= t { return 0 }
+        // Quadratic ease: g(0) = 0, g(1) = 1, slope at the knee = 1.
+        let u = (x - t) / (k - t)
+        let a = -t / k
+        return k * (a * u * u + (1 - a) * u)
     }
 
     /// Linear interpolation into a gamma table at position f (0...1).

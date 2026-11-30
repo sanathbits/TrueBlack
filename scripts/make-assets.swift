@@ -42,12 +42,13 @@ func text(_ ctx: CGContext, _ string: String, at p: CGPoint, size: CGFloat,
     NSGraphicsContext.restoreGraphicsState()
 }
 
-/// Same curve as GammaController with "Keep text bright" on.
+/// Same curve as GammaController.curve.
 func trueBlackCurve(_ x: Double, strength: Double) -> Double {
-    let t = strength * 0.35, p = 0.6
+    let t = strength * 0.14, k = min(1, 2.5 * t)
+    if t <= 0 || x >= k { return x }
     if x <= t { return 0 }
-    let m = log(1 - p) / log(1 - (p - t) / (1 - t))
-    return min(1, 1 - pow(1 - (x - t) / (1 - t), m))
+    let u = (x - t) / (k - t), a = -t / k
+    return k * (a * u * u + (1 - a) * u)
 }
 
 // MARK: - Icon (drawn on the 1024 macOS icon grid)
@@ -134,9 +135,9 @@ save(social, assets.appendingPathComponent("social-preview.png"))
 
 let w = 1200, h = 330
 let ba = makeContext(w, h)
-ba.setFillColor(rgb(0x0B0B0C))
+ba.setFillColor(rgb(0x1C1C1E))
 ba.fill(CGRect(x: 0, y: 0, width: w, height: h))
-let stripX: CGFloat = 40, stripW: CGFloat = CGFloat(w) - 80, steps = 24
+let stripX: CGFloat = 40, stripW: CGFloat = CGFloat(w) - 80, steps = 32
 func strip(y: CGFloat, label: String, map: (Double) -> Double) {
     text(ba, label, at: CGPoint(x: stripX, y: y - 44), size: 24, weight: .semibold, color: 0xE5E5EA)
     let sw = stripW / CGFloat(steps)
@@ -146,8 +147,8 @@ func strip(y: CGFloat, label: String, map: (Double) -> Double) {
         ba.fill(CGRect(x: stripX + CGFloat(i) * sw, y: y, width: sw + 0.5, height: 70))
     }
 }
-strip(y: 70, label: "Before — dark greys keep OLED pixels lit") { $0 }
-strip(y: 220, label: "After TrueBlack — near-black pixels switch off, text stays bright") { trueBlackCurve($0, strength: 0.6) }
+strip(y: 70, label: "Before — dark-mode greys keep OLED pixels lit") { $0 }
+strip(y: 220, label: "After TrueBlack — near-black switches off, everything else is untouched") { trueBlackCurve($0, strength: 1.0) }
 save(ba, assets.appendingPathComponent("before-after.png"))
 
 // MARK: - App icon (.icns)
