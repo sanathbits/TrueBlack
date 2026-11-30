@@ -1,7 +1,7 @@
 import AppKit
 
 /// Dims everything except the active window by placing a click-through black
-/// overlay on each screen, ordered directly below the front window.
+/// overlay on each chosen screen, ordered directly below the front window.
 ///
 /// Window positions and owners come from CGWindowList, which doesn't need
 /// Screen Recording permission (only window titles would).
@@ -18,6 +18,15 @@ final class FocusDimmer {
         didSet { overlays.forEach { $0.backgroundColor = NSColor.black.withAlphaComponent(opacity) } }
     }
 
+    /// Displays that get an overlay. Others are left alone.
+    var displays: Set<CGDirectDisplayID> = [] {
+        didSet {
+            guard displays != oldValue, isActive else { return }
+            buildOverlays()
+            update()
+        }
+    }
+
     func setActive(_ active: Bool) {
         guard active != isActive else { return }
         isActive = active
@@ -27,6 +36,7 @@ final class FocusDimmer {
             update()
         } else {
             stopObserving()
+            cancelPendingHide()
             hide(thenRemove: true)
         }
     }
@@ -36,7 +46,9 @@ final class FocusDimmer {
     private func buildOverlays() {
         overlays.forEach { $0.orderOut(nil) }
         shown = false
-        overlays = NSScreen.screens.map { screen in
+        overlays = NSScreen.screens.filter {
+            Displays.displayID($0).map(displays.contains) ?? false
+        }.map { screen in
             let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.isOpaque = false
@@ -69,25 +81,33 @@ final class FocusDimmer {
         func visible(_ w: WindowEntry) -> Bool { !overlayNumbers.contains(w.number) && w.alpha > 0.05 }
 
         // The active window: the app's front-most visible, real-sized window.
-        guard let active = windows.first(where: {
+        guard !overlays.isEmpty, let active = windows.first(where: {
             $0.pid == pid && visible($0) && $0.bounds.width >= 60 && $0.bounds.height >= 60
-        }), let activeOverlay = overlays.max(by: {
-            Self.overlap(Self.cgFrame($0), active.bounds) < Self.overlap(Self.cgFrame($1), active.bounds)
-        }), Self.overlap(Self.cgFrame(activeOverlay), active.bounds) > 0 else {
-            hide(thenRemove: false) // app has no window on screen (e.g. Finder on the desktop)
+        }) else {
+            scheduleHide() // app has no window on screen (e.g. Finder on the desktop)
             return
         }
+        cancelPendingHide()
+
+        // The overlay on the active window's display, if that display is dimmed.
+        // When the active window is on an undimmed display (say, an external
+        // monitor), every dimmed display is simply covered.
+        let activeOverlay = overlays.max(by: {
+            Self.overlap(Self.cgFrame($0), active.bounds) < Self.overlap(Self.cgFrame($1), active.bounds)
+        }).flatMap { Self.overlap(Self.cgFrame($0), active.bounds) > 0 ? $0 : nil }
 
         // Apps like Chrome draw one window as several stacked windows (tab strip,
         // toolbar, page). Keep the app's whole run at the top of that display
         // bright: anchor the overlay below the last window of that run.
-        let activeScreen = Self.cgFrame(activeOverlay)
-        let displayStack = windows.filter { visible($0) && $0.bounds.intersects(activeScreen) }
         var anchor = active.number
-        if let start = displayStack.firstIndex(where: { $0.number == active.number }) {
-            for w in displayStack[start...] {
-                guard w.pid == pid else { break }
-                anchor = w.number
+        if let activeOverlay {
+            let activeScreen = Self.cgFrame(activeOverlay)
+            let displayStack = windows.filter { visible($0) && $0.bounds.intersects(activeScreen) }
+            if let start = displayStack.firstIndex(where: { $0.number == active.number }) {
+                for w in displayStack[start...] {
+                    guard w.pid == pid else { break }
+                    anchor = w.number
+                }
             }
         }
 
@@ -152,6 +172,28 @@ final class FocusDimmer {
         let mainHeight = NSScreen.screens.first?.frame.height ?? 0
         let f = window.frame
         return CGRect(x: f.minX, y: mainHeight - f.maxY, width: f.width, height: f.height)
+    }
+
+    /// Hiding waits a moment: switching apps, clicking the desktop or a window
+    /// briefly closing shouldn't flash the overlay off and back on.
+    private var pendingHide: DispatchWorkItem?
+
+    private func scheduleHide() {
+        guard shown, pendingHide == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.pendingHide = nil
+                self.hide(thenRemove: false)
+            }
+        }
+        pendingHide = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    private func cancelPendingHide() {
+        pendingHide?.cancel()
+        pendingHide = nil
     }
 
     private func show() {

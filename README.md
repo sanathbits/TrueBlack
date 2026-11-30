@@ -41,7 +41,8 @@ There was no simple way on macOS to say "anything that's *almost* black should j
 - **Near-black → pure black, everywhere.** Works in every app, browser, video player and window — no per-app setup.
 - **Aggressiveness slider.** Choose how dark a tone must be before it turns black, up to 14% brightness — where app backgrounds and panels live.
 - **Apps stay usable.** Cards, chat bubbles, menus and hover states just above the black point stay visible as separate layers, and colours, images and text are left exactly as they were — no added contrast, no dulled text.
-- **Dim background windows.** Everything except the window you're using fades toward black — on OLED, background windows at 100% darkness use almost no power. Clicks and taps still go straight through to them.
+- **Dim background windows (optional, off by default).** Everything except the window you're using fades toward black — on OLED, background windows at 100% darkness use almost no power. Clicks and taps still go straight through to them.
+- **Per-display control.** With an external monitor connected, choose which screens TrueBlack touches. The built-in OLED screen is on by default; external monitors start off.
 - **Battery-aware.** Run only on battery, and switch to a stronger *boost strength* you choose when the battery is low (you pick the level, e.g. 20%) or when Low Power Mode is on.
 - **Per-app rules.** Full strength in WhatsApp, Slack, Terminal and code editors; off in Photos, Lightroom, QuickTime and other apps where shadow detail matters. Switches automatically as you change apps, with a quick fade. Sensible defaults included and fully editable.
 - **Live power meter.** See how many watts your whole Mac is drawing, right in the menu bar panel.
@@ -91,8 +92,9 @@ Click the menu bar icon:
 - **Rule for the current app** — pick Default, Off or a fixed strength for whichever app is in front.
 - **Dim background windows** — with a **Darkness** slider.
 - **Black wallpaper** — swaps your desktop to pure black.
+- **Displays** (shown when more than one screen is connected) — switch TrueBlack on or off per screen.
 - **Measure savings** — runs the 5-minute battery test.
-- **Settings…** — battery rules, the full per-app list and the savings test.
+- **Settings…** — displays, battery rules, the full per-app list and the savings test.
 
 **Battery settings** (Settings → Battery)
 
@@ -114,7 +116,7 @@ A boost only ever makes things stronger — if your normal or per-app strength i
 ## FAQ
 
 **Does TrueBlack work on MacBook Air, iMac or external monitors?**
-Yes, it works on any Mac display. The battery benefit comes from OLED screens; on LCDs it's purely a look (deeper blacks, more contrast).
+Yes, it works on any Mac display. The battery benefit comes from OLED screens; on LCDs it's purely a look (deeper blacks, more contrast). External monitors are off by default — switch them on under **Displays** in the menu or Settings. Black point, wallpaper and dimming then only change the screens you've switched on.
 
 **Does it need any permissions?**
 No. It doesn't record or read your screen. Per-app rules use the name of the active app; background dimming uses window positions only, never window contents or titles.
@@ -151,7 +153,7 @@ An earlier version went up to 35% and boosted contrast to compensate; that turne
 
 It's composed on top of your display's own ColorSync calibration, and restored when you pause or quit.
 
-**Background dimming** places a click-through black window on each display. On the display with your active window it sits directly behind that window (and behind any extra windows the app stacks on it, like Chrome's toolbar); on other displays it sits in front of everything.
+**Background dimming** places a click-through black window on each display you've switched on. On the display with your active window it sits directly behind that window (and behind any extra windows the app stacks on it, like Chrome's toolbar); on other displays it sits in front of everything.
 
 **The power meter** reads `PowerTelemetryData` from the `AppleSmartBattery` IOKit service. Its running totals (`AccumulatedSystemLoad` / `SystemLoadAccumulatorCount`) give an exact average for each ~60-second update.
 

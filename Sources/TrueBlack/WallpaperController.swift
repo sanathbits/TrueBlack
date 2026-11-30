@@ -1,6 +1,6 @@
 import AppKit
 
-/// Swaps every screen's wallpaper to a solid black image and restores the
+/// Swaps screens' wallpaper to a solid black image and restores the
 /// original afterwards. Originals are kept in UserDefaults so they survive a
 /// crash or reboot.
 @MainActor
@@ -10,32 +10,43 @@ final class WallpaperController {
 
     private lazy var blackURL: URL = Self.makeBlackImage()
 
-    func applyBlack() {
+    /// Puts the black image on screens where `wantsBlack` is true and gives
+    /// the others their original wallpaper back. Only screens currently showing
+    /// our black image are restored, so a wallpaper the user picked by hand is
+    /// never overwritten.
+    func update(wantsBlack: (NSScreen) -> Bool) {
         var saved = defaults.dictionary(forKey: savedKey) as? [String: String] ?? [:]
         for screen in NSScreen.screens {
-            if let current = NSWorkspace.shared.desktopImageURL(for: screen), !isBlack(current) {
-                saved[Self.key(for: screen)] = current.absoluteString
+            let key = Self.key(for: screen)
+            let current = NSWorkspace.shared.desktopImageURL(for: screen)
+            let showingBlack = current.map(isBlack) ?? false
+            if wantsBlack(screen) {
+                guard !showingBlack else { continue }
+                if let current { saved[key] = current.absoluteString }
+                try? NSWorkspace.shared.setDesktopImageURL(blackURL, for: screen, options: [
+                    .imageScaling: NSNumber(value: NSImageScaling.scaleAxesIndependently.rawValue),
+                    .allowClipping: true,
+                    .fillColor: NSColor.black,
+                ])
+            } else if showingBlack, let url = original(for: key, saved: saved) {
+                try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
             }
-            try? NSWorkspace.shared.setDesktopImageURL(blackURL, for: screen, options: [
-                .imageScaling: NSNumber(value: NSImageScaling.scaleAxesIndependently.rawValue),
-                .allowClipping: true,
-                .fillColor: NSColor.black,
-            ])
         }
         defaults.set(saved, forKey: savedKey)
     }
 
-    /// Restores only screens that are currently showing our black image, so a
-    /// wallpaper the user picked by hand is never overwritten.
     func restore() {
-        let saved = defaults.dictionary(forKey: savedKey) as? [String: String] ?? [:]
-        for screen in NSScreen.screens {
-            guard let current = NSWorkspace.shared.desktopImageURL(for: screen), isBlack(current) else { continue }
-            guard let string = saved[Self.key(for: screen)],
-                  let url = URL(string: string),
-                  FileManager.default.fileExists(atPath: url.path) else { continue }
-            try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
-        }
+        update { _ in false }
+    }
+
+    /// The screen's saved wallpaper. A screen plugged in while the black
+    /// wallpaper was on inherits it without us saving an original; for those,
+    /// fall back to another screen's original, then the macOS default.
+    private func original(for key: String, saved: [String: String]) -> URL? {
+        let candidates = [saved[key]] + saved.values.sorted().map(Optional.some)
+            + ["file:///System/Library/CoreServices/DefaultDesktop.heic"]
+        return candidates.lazy.compactMap { $0.flatMap(URL.init(string:)) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private func isBlack(_ url: URL) -> Bool {
@@ -44,12 +55,7 @@ final class WallpaperController {
 
     /// Stable per-display key (display UUID survives reboots and re-plugging).
     private static func key(for screen: NSScreen) -> String {
-        if let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-           let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue(),
-           let string = CFUUIDCreateString(nil, uuid) as String? {
-            return string
-        }
-        return screen.localizedName
+        Displays.displayID(screen).map(Displays.uuid) ?? screen.localizedName
     }
 
     private static func makeBlackImage() -> URL {

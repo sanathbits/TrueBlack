@@ -34,6 +34,14 @@ struct MenuView: View {
                         .padding(.leading, 20)
                 }
                 Toggle("Black wallpaper", isOn: $state.blackWallpaper)
+
+                if state.displays.count > 1 {
+                    Divider()
+                    Text("Displays").font(.caption).foregroundStyle(.secondary)
+                    ForEach(state.displays) { display in
+                        DisplayToggle(state: state, display: display, showKind: false)
+                    }
+                }
             }
             .disabled(!state.isEnabled || test.isRunning)
             .opacity(state.isEnabled ? 1 : 0.5)
@@ -105,6 +113,31 @@ struct MenuView: View {
 }
 
 // MARK: - Pieces shared with the Settings window
+
+struct DisplayToggle: View {
+    @ObservedObject var state: AppState
+    let display: DisplayInfo
+    let showKind: Bool
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { state.isDisplayOn(display) },
+                             set: { state.setDisplay(display, on: $0) })) {
+            HStack(spacing: 8) {
+                Image(systemName: display.isBuiltin ? "laptopcomputer" : "display")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(display.name)
+                    if showKind {
+                        Text(display.isBuiltin ? "Built-in display" : "External display")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+}
 
 struct LabeledSlider: View {
     let title: String

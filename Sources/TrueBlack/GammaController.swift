@@ -45,13 +45,19 @@ final class GammaController {
         }
     }
 
-    func apply(strength: Double) {
+    /// Applies the curve to `displays`; every other display keeps its own
+    /// original table.
+    func apply(strength: Double, displays: Set<CGDirectDisplayID>) {
         let t = Self.threshold(forStrength: strength)
-        guard t > 0.0001 else { restore(); return }
+        guard t > 0.0001, !displays.isEmpty else { restore(); return }
 
         for id in onlineDisplays() {
             if originals[id] == nil, let table = readTable(id) { originals[id] = table }
             guard let orig = originals[id] else { continue }
+            guard displays.contains(id) else {
+                CGSetDisplayTransferByTable(id, UInt32(orig.r.count), orig.r, orig.g, orig.b)
+                continue
+            }
 
             let n = orig.r.count
             var r = [CGGammaValue](repeating: 0, count: n)

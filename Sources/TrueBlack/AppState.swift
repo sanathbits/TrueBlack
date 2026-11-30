@@ -18,6 +18,7 @@ final class AppState: ObservableObject {
         static let dim = "dimBackground"
         static let dimLevel = "dimLevel"
         static let perApp = "perAppRules"
+        static let displays = "displayEnabled"
     }
 
     // MARK: - Settings
@@ -46,7 +47,16 @@ final class AppState: ObservableObject {
 
     @Published var perAppRules: Bool { didSet { save(perAppRules, Keys.perApp); evaluate() } }
 
+    /// Per-display on/off, keyed by display UUID. Displays not listed use
+    /// `defaultOn(_:)`.
+    @Published private var displayEnabled: [String: Bool] {
+        didSet { save(displayEnabled, Keys.displays); displaysChanged() }
+    }
+
     // MARK: - Live state
+
+    /// Connected displays, refreshed when screens are plugged in or removed.
+    @Published private(set) var displays: [DisplayInfo] = Displays.connected()
 
     /// Strength actually applied right now, after battery and app rules.
     @Published private(set) var effectiveStrength: Double = 0
@@ -88,9 +98,11 @@ final class AppState: ObservableObject {
         dimBackground = bool(Keys.dim, false)
         dimLevel = double(Keys.dimLevel, 0.85)
         perAppRules = bool(Keys.perApp, true)
+        displayEnabled = stored.dictionary(forKey: Keys.displays) as? [String: Bool] ?? [:]
 
         gamma.captureOriginals()
         dimmer.opacity = dimLevel
+        dimmer.displays = activeDisplayIDs
 
         power.onPowerStateChange = { [weak self] in self?.evaluate() }
         power.onReading = { [weak self] reading in self?.savingsTest.handle(reading) }
@@ -118,6 +130,39 @@ final class AppState: ObservableObject {
         savingsTest.start(supported: power.supportsTelemetry)
     }
 
+    // MARK: - Displays
+
+    /// The built-in (OLED) screen is on by default; external monitors are off,
+    /// since most aren't OLED. On a Mac with no built-in screen connected,
+    /// everything defaults to on.
+    private func defaultOn(_ display: DisplayInfo) -> Bool {
+        display.isBuiltin || !displays.contains(where: \.isBuiltin)
+    }
+
+    func isDisplayOn(_ display: DisplayInfo) -> Bool {
+        displayEnabled[display.uuid] ?? defaultOn(display)
+    }
+
+    func setDisplay(_ display: DisplayInfo, on: Bool) {
+        displayEnabled[display.uuid] = on
+    }
+
+    func isDisplayOn(screen: NSScreen) -> Bool {
+        guard let id = Displays.displayID(screen) else { return false }
+        return displays.first { $0.id == id }.map(isDisplayOn) ?? false
+    }
+
+    var activeDisplayIDs: Set<CGDirectDisplayID> {
+        Set(displays.filter(isDisplayOn).map(\.id))
+    }
+
+    private func displaysChanged() {
+        dimmer.displays = activeDisplayIDs
+        applyCurrentGamma()
+        applyWallpaper()
+        evaluate(animated: false)
+    }
+
     // MARK: - Deciding what to apply
 
     func evaluate(animated: Bool = true) {
@@ -141,6 +186,8 @@ final class AppState: ObservableObject {
             text = "Paused"
         } else if !batteryGate {
             text = "Waiting for battery power"
+        } else if activeDisplayIDs.isEmpty {
+            text = "Off on every display"
         } else {
             dim = dimBackground
             if !crushEnabled {
@@ -213,7 +260,11 @@ final class AppState: ObservableObject {
     }
 
     private func applyCurrentGamma() {
-        if currentStrength > 0.001 { gamma.apply(strength: currentStrength) } else { gamma.restore() }
+        if currentStrength > 0.001 {
+            gamma.apply(strength: currentStrength, displays: activeDisplayIDs)
+        } else {
+            gamma.restore()
+        }
     }
 
     /// Night Shift, True Tone, display sleep and other apps can reset gamma
@@ -234,7 +285,8 @@ final class AppState: ObservableObject {
     }
 
     private func applyWallpaper() {
-        if wallpaperActive == true { wallpaper.applyBlack() } else { wallpaper.restore() }
+        let active = wallpaperActive == true
+        wallpaper.update { active && isDisplayOn(screen: $0) }
     }
 
     private func save(_ value: Any, _ key: String) {
@@ -250,9 +302,9 @@ final class AppState: ObservableObject {
                                             object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 let state = AppState.shared
+                state.displays = Displays.connected()
                 state.gamma.captureOriginals()
-                state.applyCurrentGamma()
-                state.applyWallpaper()
+                state.displaysChanged()
             }
         })
 

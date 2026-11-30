@@ -37,6 +37,16 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                ForEach(state.displays) { display in
+                    DisplayToggle(state: state, display: display, showKind: true)
+                }
+            } header: {
+                Text("Displays")
+            } footer: {
+                Text("TrueBlack only touches the displays switched on here: black point, wallpaper and dimming. External monitors start off — most aren't OLED, so there's little battery to save.")
+            }
+
+            Section {
                 Toggle("Only run on battery power", isOn: $state.onlyOnBattery)
                 Toggle("Boost when battery is low", isOn: $state.lowBatteryBoost)
                 if state.lowBatteryBoost {
