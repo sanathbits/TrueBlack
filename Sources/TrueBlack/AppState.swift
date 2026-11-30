@@ -10,72 +10,205 @@ final class AppState: ObservableObject {
         static let crush = "crushEnabled"
         static let strength = "aggressiveness"
         static let wallpaper = "blackWallpaper"
+        static let onlyOnBattery = "onlyOnBattery"
+        static let lowBatteryBoost = "lowBatteryBoost"
+        static let lowBatteryLevel = "lowBatteryLevel"
+        static let lowPowerBoost = "lowPowerBoost"
+        static let dim = "dimBackground"
+        static let dimLevel = "dimLevel"
+        static let perApp = "perAppRules"
     }
+
+    // MARK: - Settings
 
     /// Master switch from the menu bar. Turning it off restores everything but
     /// keeps the individual settings for next time.
-    @Published var isEnabled: Bool {
-        didSet { defaults.set(isEnabled, forKey: Keys.enabled); applyAll() }
-    }
-    @Published var crushEnabled: Bool {
-        didSet { defaults.set(crushEnabled, forKey: Keys.crush); applyGamma() }
-    }
-    /// 0 = off, 1 = most aggressive.
-    @Published var aggressiveness: Double {
-        didSet { defaults.set(aggressiveness, forKey: Keys.strength); applyGamma() }
-    }
-    @Published var blackWallpaper: Bool {
-        didSet { defaults.set(blackWallpaper, forKey: Keys.wallpaper); applyWallpaper() }
-    }
+    @Published var isEnabled: Bool { didSet { save(isEnabled, Keys.enabled); evaluate() } }
+    @Published var crushEnabled: Bool { didSet { save(crushEnabled, Keys.crush); evaluate() } }
+    /// Default strength: 0 = off, 1 = most aggressive.
+    @Published var aggressiveness: Double { didSet { save(aggressiveness, Keys.strength); evaluate(animated: false) } }
+    @Published var blackWallpaper: Bool { didSet { save(blackWallpaper, Keys.wallpaper); evaluate() } }
 
-    var threshold: Double { GammaController.threshold(forStrength: aggressiveness) }
+    /// Battery-aware: only run while unplugged.
+    @Published var onlyOnBattery: Bool { didSet { save(onlyOnBattery, Keys.onlyOnBattery); evaluate() } }
+    /// Battery-aware: jump to 100% below `lowBatteryLevel` percent.
+    @Published var lowBatteryBoost: Bool { didSet { save(lowBatteryBoost, Keys.lowBatteryBoost); evaluate() } }
+    @Published var lowBatteryLevel: Double { didSet { save(lowBatteryLevel, Keys.lowBatteryLevel); evaluate() } }
+    /// Battery-aware: jump to 100% while Low Power Mode is on.
+    @Published var lowPowerBoost: Bool { didSet { save(lowPowerBoost, Keys.lowPowerBoost); evaluate() } }
+
+    @Published var dimBackground: Bool { didSet { save(dimBackground, Keys.dim); evaluate() } }
+    /// 0...1, how dark background windows get.
+    @Published var dimLevel: Double { didSet { save(dimLevel, Keys.dimLevel); dimmer.opacity = dimLevel } }
+
+    @Published var perAppRules: Bool { didSet { save(perAppRules, Keys.perApp); evaluate() } }
+
+    // MARK: - Live state
+
+    /// Strength actually applied right now, after battery and app rules.
+    @Published private(set) var effectiveStrength: Double = 0
+    /// Short explanation of why, for the menu.
+    @Published private(set) var status = ""
+
+    var effectiveThreshold: Double { GammaController.threshold(forStrength: effectiveStrength) }
+
+    let power = PowerMonitor()
+    let rules = AppRules()
+    let savingsTest = SavingsTest()
 
     private let defaults = UserDefaults.standard
     private let gamma = GammaController()
     private let wallpaper = WallpaperController()
+    private let dimmer = FocusDimmer()
+
+    private var testOverride: Bool?
+    private var wallpaperActive: Bool?
+    private var currentStrength = 0.0
+    private var animation: (timer: Timer, start: Double, target: Double, step: Int)?
     private var refreshTimer: Timer?
     private var observers: [NSObjectProtocol] = []
 
     private init() {
-        isEnabled = defaults.object(forKey: Keys.enabled) as? Bool ?? true
-        crushEnabled = defaults.object(forKey: Keys.crush) as? Bool ?? true
-        aggressiveness = defaults.object(forKey: Keys.strength) as? Double ?? 0.75
-        blackWallpaper = defaults.object(forKey: Keys.wallpaper) as? Bool ?? false
+        let stored = UserDefaults.standard
+        func bool(_ key: String, _ fallback: Bool) -> Bool { stored.object(forKey: key) as? Bool ?? fallback }
+        func double(_ key: String, _ fallback: Double) -> Double { stored.object(forKey: key) as? Double ?? fallback }
+
+        isEnabled = bool(Keys.enabled, true)
+        crushEnabled = bool(Keys.crush, true)
+        aggressiveness = double(Keys.strength, 0.75)
+        blackWallpaper = bool(Keys.wallpaper, false)
+        onlyOnBattery = bool(Keys.onlyOnBattery, false)
+        lowBatteryBoost = bool(Keys.lowBatteryBoost, true)
+        lowBatteryLevel = double(Keys.lowBatteryLevel, 30)
+        lowPowerBoost = bool(Keys.lowPowerBoost, true)
+        dimBackground = bool(Keys.dim, false)
+        dimLevel = double(Keys.dimLevel, 0.85)
+        perAppRules = bool(Keys.perApp, true)
 
         gamma.captureOriginals()
+        dimmer.opacity = dimLevel
+
+        power.onPowerStateChange = { [weak self] in self?.evaluate() }
+        power.onReading = { [weak self] reading in self?.savingsTest.handle(reading) }
+        rules.onChange = { [weak self] in self?.evaluate() }
+        savingsTest.setOverride = { [weak self] value in
+            guard let self else { return }
+            self.testOverride = value
+            self.power.setFastPolling(value != nil)
+            self.evaluate(animated: false)
+        }
+
         observe()
-        applyAll()
+        evaluate(animated: false)
     }
 
     func shutdown() {
         refreshTimer?.invalidate()
+        animation?.timer.invalidate()
+        dimmer.setActive(false)
         gamma.restore()
         wallpaper.restore()
     }
 
-    // MARK: - Applying
-
-    private var gammaActive: Bool { isEnabled && crushEnabled && aggressiveness > 0 }
-    private var wallpaperActive: Bool { isEnabled && blackWallpaper }
-
-    private func applyAll() {
-        applyGamma()
-        applyWallpaper()
+    func startSavingsTest() {
+        savingsTest.start(supported: power.supportsTelemetry)
     }
 
-    private func applyGamma() {
-        if gammaActive {
-            gamma.apply(strength: aggressiveness)
-            startRefreshTimer()
+    // MARK: - Deciding what to apply
+
+    func evaluate(animated: Bool = true) {
+        let rule = perAppRules ? rules.rule(for: rules.frontApp?.bundleID) : nil
+        let batteryGate = !onlyOnBattery || power.onBattery
+        var target = 0.0
+        var dim = false
+        var text: String
+
+        if let forced = testOverride {
+            // Savings test: everything off vs. your normal settings switched on.
+            if forced {
+                let ruled = rule.map { $0.strength > 0 ? $0.strength : aggressiveness } ?? aggressiveness
+                target = crushEnabled ? ruled : 0
+                dim = dimBackground
+                text = "Savings test · TrueBlack on"
+            } else {
+                text = "Savings test · TrueBlack off"
+            }
+        } else if !isEnabled {
+            text = "Paused"
+        } else if !batteryGate {
+            text = "Waiting for battery power"
         } else {
-            refreshTimer?.invalidate()
-            refreshTimer = nil
-            gamma.restore()
+            dim = dimBackground
+            if !crushEnabled {
+                text = dim ? "Dimming background windows" : "Black point off"
+            } else if let rule, rule.strength == 0 {
+                text = "Off for \(rule.name)"
+            } else {
+                target = rule?.strength ?? aggressiveness
+                text = rule.map { "\(Self.percent(target)) · rule for \($0.name)" } ?? "\(Self.percent(target)) · default"
+                if power.onBattery, lowBatteryBoost, let level = power.batteryPercent, Double(level) <= lowBatteryLevel {
+                    target = 1
+                    text = "100% · low battery boost"
+                } else if lowPowerBoost, power.lowPowerMode {
+                    target = 1
+                    text = "100% · Low Power Mode boost"
+                }
+            }
+        }
+
+        if text != status || target != effectiveStrength {
+            log.info("state: \(text, privacy: .public) strength=\(target) dim=\(dim)")
+        }
+        effectiveStrength = target
+        status = text
+        dimmer.setActive(dim)
+        setGamma(target, animated: animated)
+
+        let wantWallpaper = isEnabled && blackWallpaper && batteryGate
+        if wantWallpaper != wallpaperActive {
+            wallpaperActive = wantWallpaper
+            applyWallpaper()
         }
     }
 
-    private func applyWallpaper() {
-        if wallpaperActive { wallpaper.applyBlack() } else { wallpaper.restore() }
+    static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
+
+    // MARK: - Gamma (with a short fade between strengths)
+
+    private func setGamma(_ target: Double, animated: Bool) {
+        animation?.timer.invalidate()
+        animation = nil
+        if target > 0 { startRefreshTimer() } else { stopRefreshTimer() }
+
+        guard animated, abs(target - currentStrength) > 0.01 else {
+            currentStrength = target
+            applyCurrentGamma()
+            return
+        }
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { _ in
+            MainActor.assumeIsolated { AppState.shared.stepAnimation() }
+        }
+        animation = (timer, currentStrength, target, 0)
+    }
+
+    private func stepAnimation() {
+        guard var anim = animation else { return }
+        let steps = 15 // ~0.25 s
+        anim.step += 1
+        let p = Double(anim.step) / Double(steps)
+        let eased = p * p * (3 - 2 * p)
+        currentStrength = anim.start + (anim.target - anim.start) * eased
+        applyCurrentGamma()
+        if anim.step >= steps {
+            anim.timer.invalidate()
+            animation = nil
+        } else {
+            animation = anim
+        }
+    }
+
+    private func applyCurrentGamma() {
+        if currentStrength > 0.001 { gamma.apply(strength: currentStrength) } else { gamma.restore() }
     }
 
     /// Night Shift, True Tone, display sleep and other apps can reset gamma
@@ -83,11 +216,24 @@ final class AppState: ObservableObject {
     private func startRefreshTimer() {
         guard refreshTimer == nil else { return }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-            Task { @MainActor in
+            MainActor.assumeIsolated {
                 let state = AppState.shared
-                if state.gammaActive { state.gamma.apply(strength: state.aggressiveness) }
+                if state.animation == nil, state.currentStrength > 0.001 { state.applyCurrentGamma() }
             }
         }
+    }
+
+    private func stopRefreshTimer() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+    }
+
+    private func applyWallpaper() {
+        if wallpaperActive == true { wallpaper.applyBlack() } else { wallpaper.restore() }
+    }
+
+    private func save(_ value: Any, _ key: String) {
+        defaults.set(value, forKey: key)
     }
 
     private func observe() {
@@ -97,24 +243,25 @@ final class AppState: ObservableObject {
         // Displays plugged in / unplugged / resolution changed.
         observers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                             object: nil, queue: .main) { _ in
-            Task { @MainActor in
+            MainActor.assumeIsolated {
                 let state = AppState.shared
                 state.gamma.captureOriginals()
-                state.applyAll()
+                state.applyCurrentGamma()
+                state.applyWallpaper()
             }
         })
 
         // Wake from sleep resets gamma.
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { _ in
-                Task { @MainActor in AppState.shared.applyGamma() }
+                MainActor.assumeIsolated { AppState.shared.applyCurrentGamma() }
             })
         }
 
         // Wallpapers are per-Space, so (re)apply or restore when switching Spaces.
         observers.append(workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
                                                object: nil, queue: .main) { _ in
-            Task { @MainActor in AppState.shared.applyWallpaper() }
+            MainActor.assumeIsolated { AppState.shared.applyWallpaper() }
         })
     }
 }
