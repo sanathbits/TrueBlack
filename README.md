@@ -1,50 +1,149 @@
-# TrueBlack
+<p align="center">
+  <img src="assets/logo.png" width="160" alt="TrueBlack app icon: a half-lit circle with a green battery bolt">
+</p>
 
-A tiny macOS menu bar app that turns near-black into **pure black** across your whole screen, with an optional black wallpaper. Great for OLED / mini-LED displays and dark-mode purists.
+<h1 align="center">TrueBlack</h1>
+
+<p align="center">
+  <strong>True black for OLED MacBook Pro — save battery by turning near-black pixels fully off.</strong><br>
+  A free, open-source macOS menu bar app.
+</p>
+
+<p align="center">
+  <a href="https://github.com/sanathbits/TrueBlack/releases/latest"><img src="https://img.shields.io/github/v/release/sanathbits/TrueBlack?label=download&color=30D158" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple" alt="macOS 13 or later">
+  <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white" alt="Built with Swift and SwiftUI">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/sanathbits/TrueBlack" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/sanathbits/TrueBlack/releases/latest/download/TrueBlack.zip"><strong>⬇ Download TrueBlack for macOS</strong></a>
+</p>
+
+---
+
+## Why I made TrueBlack
+
+I wanted more battery life from a **MacBook Pro with an OLED display**.
+
+On an OLED screen every pixel makes its own light. A **pure black pixel is switched off** and uses almost no power. A *nearly* black pixel — the dark greys macOS and most apps use for "dark mode" backgrounds, sidebars, toolbars and code editors — is still switched on and still drawing power.
+
+So even in dark mode, a large part of an OLED MacBook Pro's screen is lit up for no visible benefit: you can barely tell `#1C1C1E` from `#000000`, but the battery can.
+
+There was no simple way on macOS to say "anything that's *almost* black should just *be* black". TrueBlack does exactly that, system-wide, from the menu bar, with a slider for how far it goes.
+
+<p align="center">
+  <img src="assets/before-after.png" alt="Before and after TrueBlack: dark grey tones become pure black while lighter tones and text stay bright">
+</p>
 
 ## Features
 
-- **Near-black → pure black**, system-wide (every app, video and window).
-- **Aggressiveness slider**: from off up to crushing everything below 35% brightness.
-- **Keep text bright** (on by default): lifts greys and whites so text stays crisp instead of looking dull at high aggressiveness.
-- **Black wallpaper** toggle that remembers and restores your original wallpaper.
-- **Menu bar master switch** to pause/resume everything without losing your settings.
-- No Screen Recording permission, no per-frame processing, no lag.
+- **Near-black → pure black, everywhere.** Works in every app, browser, video player and window — no per-app setup.
+- **Aggressiveness slider.** Choose how dark a tone must be before it turns black, from subtle up to anything below 35% brightness.
+- **Keep text bright** (on by default). Lifts greys and whites so text stays crisp and readable instead of dull at high settings.
+- **Black wallpaper toggle.** One click to a pure black desktop; your original wallpaper is remembered and restored.
+- **Menu bar on/off switch.** Pause and resume instantly without losing your settings.
+- **Light on resources.** No Screen Recording permission, no screen capture, no per-frame processing — so the app itself doesn't eat the battery it's trying to save.
+- **Respects your display calibration.** Built on top of your display's colour profile; everything is restored when you pause or quit.
 
-## How it works
+## How TrueBlack saves battery on an OLED MacBook Pro
 
-TrueBlack rewrites each display's gamma (transfer) table — the same mechanism tools like f.lux use — so the change happens in the display pipeline itself. Your display's calibrated ColorSync profile is preserved: the curve is composed on top of it, and everything is restored when you pause or quit.
+| On screen | OLED pixel | Power use |
+|---|---|---|
+| Pure black `#000000` | Off | ~None |
+| Dark-mode grey `#1C1C1E` | On (dim) | Some |
+| White / bright content | On (bright) | Most |
+
+TrueBlack moves the large, dark-grey areas of your screen into the first row. How much battery you gain depends on what you have on screen, your brightness setting and how aggressive you set the slider — darker apps, dark mode and a black wallpaper give it the most to work with.
+
+> **Mini-LED MacBook Pro (Liquid Retina XDR)?** TrueBlack still works and can help a little, because local-dimming zones can dim further over pure black areas. The biggest gains are on OLED.
 
 ## Install
 
-1. Download `TrueBlack.zip` from the [latest release](../../releases/latest) and unzip it.
-2. Move `TrueBlack.app` to `/Applications`.
-3. The app is ad-hoc signed, not notarized, so the first launch is blocked by Gatekeeper. Either right-click → **Open**, or run:
+1. **[Download TrueBlack.zip](https://github.com/sanathbits/TrueBlack/releases/latest/download/TrueBlack.zip)** and unzip it.
+2. Drag **TrueBlack.app** into your **Applications** folder.
+3. Open it. Because the app is free and not notarized by Apple, macOS will block the first launch. Either **right-click → Open**, or run:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/TrueBlack.app
    ```
 
-Requires macOS 13 or later. The release build is for Apple Silicon; Intel Macs can build from source.
+4. Look for the half-filled circle in your menu bar.
 
-To start it at login: System Settings → General → Login Items → add TrueBlack.
+**Start at login:** System Settings → General → Login Items → add TrueBlack.
+
+**Requirements:** macOS 13 Ventura or later. The release download is for Apple Silicon Macs; Intel Macs can [build from source](#build-from-source).
+
+## Using TrueBlack
+
+Click the menu bar icon:
+
+- **Main switch** (top right) — turns TrueBlack on or off.
+- **Make near-black pure black** — the core feature. Drag **Aggressiveness** until dark backgrounds turn fully black but nothing you care about disappears. The grey strip under the slider shows the effect live.
+- **Keep text bright** — leave on unless you prefer the plain look.
+- **Black wallpaper** — swaps your desktop to pure black.
+
+**Tips for the best OLED battery life**
+
+- Turn on macOS Dark Mode (System Settings → Appearance).
+- Turn on **Black wallpaper**.
+- Use dark themes in your editor, terminal and browser — TrueBlack turns their dark greys into true black.
+- Start around 30–50% aggressiveness and raise it until you notice detail disappearing in dark images, then back off a little.
+
+## FAQ
+
+**Does TrueBlack work on MacBook Air, iMac or external monitors?**
+Yes, it works on any Mac display. The battery benefit comes from OLED screens; on LCDs it's purely a look (deeper blacks, more contrast).
+
+**Does it need any permissions?**
+No. It doesn't record or read your screen.
+
+**Will it change my screenshots or screen recordings?**
+No. The change happens in the display's output, after screenshots are taken, so captures look normal.
+
+**Does it hurt colour accuracy?**
+Dark tones are intentionally crushed to black and, with *Keep text bright* on, light tones are lifted slightly. Pause TrueBlack from the menu bar when doing colour-critical photo or video work.
+
+**Is it compatible with Night Shift and True Tone?**
+Yes. Those can occasionally reset the display's colour curve, so TrueBlack quietly re-applies its own every couple of seconds.
+
+**How do I uninstall it?**
+Quit it from the menu bar (your normal colours and wallpaper are restored), then delete `TrueBlack.app` from Applications.
+
+## How it works
+
+TrueBlack rewrites each display's gamma (transfer) table — the same macOS mechanism tools like f.lux use — so the change happens inside the display pipeline, with zero per-frame cost.
+
+The curve, for a brightness level `x` and a black point `t` set by the slider:
+
+- `x ≤ t` → `0` (pixel off)
+- `x > t` → an ease-out stretch from `0` to `1` that keeps 60% grey unchanged, so secondary text keeps its brightness and main text gets slightly crisper.
+
+It's composed on top of your display's own ColorSync calibration, and restored when you pause or quit.
 
 ## Build from source
 
-Needs Swift 5.9+ (Xcode or the Command Line Tools).
+Needs Swift 5.9 or later (Xcode or the Command Line Tools).
 
 ```bash
+git clone https://github.com/sanathbits/TrueBlack.git
+cd TrueBlack
 ./build.sh            # builds build/TrueBlack.app
 ./build.sh --install  # also copies it to /Applications
 ```
 
-## Limitations
+The logo, app icon and README images are generated by [`scripts/make-assets.swift`](scripts/make-assets.swift).
 
-- The gamma curve works per colour channel, not on overall brightness, so a very dark saturated colour (e.g. dark blue) is also pushed toward black.
+## Known limitations
+
+- The curve works per colour channel, not on overall brightness, so very dark saturated colours (e.g. a deep navy) are also pushed toward black.
 - macOS wallpapers are per Space. TrueBlack applies black to each Space as you visit it, and restores the same saved wallpaper on every Space.
-- Animated/aerial wallpapers may come back as a still image after restoring.
-- Night Shift and other colour tools can fight over the gamma table; TrueBlack re-applies its curve every 2 seconds.
+- Animated / aerial wallpapers may come back as a still image after restoring.
+
+## Contributing
+
+Issues and pull requests are welcome — especially battery measurements on OLED MacBook Pro models, and ideas for smarter curves.
 
 ## License
 
-MIT
+[MIT](LICENSE) — free to use, change and share.
