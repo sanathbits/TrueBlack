@@ -38,7 +38,7 @@ struct SettingsView: View {
         Form {
             Section {
                 Toggle("Only run on battery power", isOn: $state.onlyOnBattery)
-                Toggle("Boost to 100% when battery is low", isOn: $state.lowBatteryBoost)
+                Toggle("Boost when battery is low", isOn: $state.lowBatteryBoost)
                 if state.lowBatteryBoost {
                     HStack {
                         Text("Low battery means below")
@@ -47,11 +47,14 @@ struct SettingsView: View {
                     }
                     Slider(value: $state.lowBatteryLevel, in: 10...50, step: 5)
                 }
-                Toggle("Boost to 100% in Low Power Mode", isOn: $state.lowPowerBoost)
+                Toggle("Boost in Low Power Mode", isOn: $state.lowPowerBoost)
+                if state.lowBatteryBoost || state.lowPowerBoost {
+                    LabeledSlider(title: "Boost strength", value: $state.boostStrength, range: 0...1)
+                }
             } header: {
                 Text("Battery")
             } footer: {
-                Text("Plugged in, TrueBlack can step aside entirely; on battery it works as normal, and goes to full strength when you need the battery to last. Boosts don't override apps set to Off.")
+                Text("Plugged in, TrueBlack can step aside entirely; on battery it works as normal, and switches to the boost strength when you need the battery to last. A boost only ever makes things stronger, and never overrides apps set to Off.")
             }
 
             Section {

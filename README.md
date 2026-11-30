@@ -42,7 +42,7 @@ There was no simple way on macOS to say "anything that's *almost* black should j
 - **Aggressiveness slider.** Choose how dark a tone must be before it turns black, up to 14% brightness — where app backgrounds and panels live.
 - **Apps stay usable.** Cards, chat bubbles, menus and hover states just above the black point stay visible as separate layers, and colours, images and text are left exactly as they were — no added contrast, no dulled text.
 - **Dim background windows.** Everything except the window you're using fades toward black — on OLED, background windows at 100% darkness use almost no power. Clicks and taps still go straight through to them.
-- **Battery-aware.** Run only on battery, jump to full strength when the battery is low (you pick the level, e.g. 30%) or when Low Power Mode is on.
+- **Battery-aware.** Run only on battery, and switch to a stronger *boost strength* you choose when the battery is low (you pick the level, e.g. 20%) or when Low Power Mode is on.
 - **Per-app rules.** Full strength in WhatsApp, Slack, Terminal and code editors; off in Photos, Lightroom, QuickTime and other apps where shadow detail matters. Switches automatically as you change apps, with a quick fade. Sensible defaults included and fully editable.
 - **Live power meter.** See how many watts your whole Mac is drawing, right in the menu bar panel.
 - **Built-in battery savings test.** Measures your Mac's real power draw with TrueBlack off vs on, a minute at a time, and tells you how much battery time you gain — proof instead of guesses.
@@ -97,10 +97,11 @@ Click the menu bar icon:
 **Battery settings** (Settings → Battery)
 
 - **Only run on battery power** — TrueBlack steps aside while you're plugged in.
-- **Boost to 100% when battery is low** — below the level you choose (default 30%).
-- **Boost to 100% in Low Power Mode.**
+- **Boost when battery is low** — below the battery level you choose (default 30%).
+- **Boost in Low Power Mode.**
+- **Boost strength** — how strong TrueBlack gets while a boost applies (default 75%).
 
-Boosts never override an app you've set to **Off**.
+A boost only ever makes things stronger — if your normal or per-app strength is already higher, that's kept — and it never overrides an app you've set to **Off**.
 
 **Tips for the best OLED battery life**
 

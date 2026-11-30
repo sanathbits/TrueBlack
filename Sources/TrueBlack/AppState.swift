@@ -14,6 +14,7 @@ final class AppState: ObservableObject {
         static let lowBatteryBoost = "lowBatteryBoost"
         static let lowBatteryLevel = "lowBatteryLevel"
         static let lowPowerBoost = "lowPowerBoost"
+        static let boostStrength = "boostStrength"
         static let dim = "dimBackground"
         static let dimLevel = "dimLevel"
         static let perApp = "perAppRules"
@@ -31,11 +32,13 @@ final class AppState: ObservableObject {
 
     /// Battery-aware: only run while unplugged.
     @Published var onlyOnBattery: Bool { didSet { save(onlyOnBattery, Keys.onlyOnBattery); evaluate() } }
-    /// Battery-aware: jump to 100% below `lowBatteryLevel` percent.
+    /// Battery-aware: switch to `boostStrength` below `lowBatteryLevel` percent.
     @Published var lowBatteryBoost: Bool { didSet { save(lowBatteryBoost, Keys.lowBatteryBoost); evaluate() } }
     @Published var lowBatteryLevel: Double { didSet { save(lowBatteryLevel, Keys.lowBatteryLevel); evaluate() } }
-    /// Battery-aware: jump to 100% while Low Power Mode is on.
+    /// Battery-aware: switch to `boostStrength` while Low Power Mode is on.
     @Published var lowPowerBoost: Bool { didSet { save(lowPowerBoost, Keys.lowPowerBoost); evaluate() } }
+    /// Strength used while a boost applies (never lowers a stronger setting).
+    @Published var boostStrength: Double { didSet { save(boostStrength, Keys.boostStrength); evaluate(animated: false) } }
 
     @Published var dimBackground: Bool { didSet { save(dimBackground, Keys.dim); evaluate() } }
     /// 0...1, how dark background windows get.
@@ -81,6 +84,7 @@ final class AppState: ObservableObject {
         lowBatteryBoost = bool(Keys.lowBatteryBoost, true)
         lowBatteryLevel = double(Keys.lowBatteryLevel, 30)
         lowPowerBoost = bool(Keys.lowPowerBoost, true)
+        boostStrength = double(Keys.boostStrength, 0.75)
         dimBackground = bool(Keys.dim, false)
         dimLevel = double(Keys.dimLevel, 0.85)
         perAppRules = bool(Keys.perApp, true)
@@ -146,12 +150,13 @@ final class AppState: ObservableObject {
             } else {
                 target = rule?.strength ?? aggressiveness
                 text = rule.map { "\(Self.percent(target)) · rule for \($0.name)" } ?? "\(Self.percent(target)) · default"
-                if power.onBattery, lowBatteryBoost, let level = power.batteryPercent, Double(level) <= lowBatteryLevel {
-                    target = 1
-                    text = "100% · low battery boost"
-                } else if lowPowerBoost, power.lowPowerMode {
-                    target = 1
-                    text = "100% · Low Power Mode boost"
+                if power.onBattery, lowBatteryBoost, let level = power.batteryPercent, Double(level) <= lowBatteryLevel,
+                   boostStrength > target {
+                    target = boostStrength
+                    text = "\(Self.percent(target)) · low battery boost"
+                } else if lowPowerBoost, power.lowPowerMode, boostStrength > target {
+                    target = boostStrength
+                    text = "\(Self.percent(target)) · Low Power Mode boost"
                 }
             }
         }
